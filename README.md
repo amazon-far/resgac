@@ -1,0 +1,183 @@
+# G1 Loco-Arm Tracking
+
+Training and deployment code for whole-body loco-manipulation on the Unitree G1
+(29 DoF): the robot walks on velocity commands while both hands track 6-D
+end-effector targets and the trunk follows a commanded posture. The arms run a
+task-space controller (GAC) and an RL policy adds residual actions for the
+whole body. Policies are trained with FastSAC in IsaacSim and deployed through
+the same inference code in MuJoCo (sim-to-sim) and on the robot.
+
+This repository accompanies the paper below and is built on
+[holosoma](https://github.com/amazon-far/holosoma).
+
+## Contents
+
+| Path | What it is |
+|---|---|
+| `src/holosoma` | holosoma's training framework with the loco-arm tracking task, its curriculum recipes and the FastSAC symmetry updates |
+| `src/holosoma_inference` | holosoma's inference framework, unchanged |
+| `src/loco_arm_tracking_inference` | the inference policies for this task, built on `holosoma_inference`, plus the bundled URDF and reference motions |
+| `sim2sim/` | automated sim-to-sim tests: headless MuJoCo + the real inference stack, with videos, plots and reports ([README](sim2sim/README.md)) |
+| `tools/` | generators for the arm-trajectory datasets the curriculum trains on, and the recipe config dump |
+| `tests/` | config snapshot and symmetry-coverage tests |
+
+## Policies
+
+Two recipes are provided. Both use the same 204-D actor observation, network
+and curriculum, and neither uses gravity compensation.
+
+| Recipe | Inference preset | Notes |
+|---|---|---|
+| `v19_fixed` (recommended) | `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | the action history is the raw previous two actions, a<sub>t-1</sub> and a<sub>t-2</sub> |
+| `v19` | `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | the paper's observation layout. Its history slots hold the scaled a<sub>t-1</sub> and the raw a<sub>t-3</sub>; deployment feeds a<sub>t-2</sub> in the second slot, as for the paper's robot runs |
+
+Both recipes train with paired symmetry updates: every actor update holds the
+original samples together with their mirrors. The paper's v19 alternated one
+all-original and one all-mirrored actor update per iteration, so a v19 trained
+from this repository matches the paper's configuration but not its exact
+updates.
+
+## Installation
+
+Linux with an NVIDIA GPU for training; MuJoCo and inference also run on CPU.
+Each script creates a conda env under `~/.holosoma_deps` (override the env name
+with `CONDA_ENV_NAME`):
+
+```bash
+bash scripts/setup_isaacsim.sh    # hssim:       IsaacSim 5.1 + IsaacLab + holosoma (training)
+bash scripts/setup_mujoco.sh      # hsmujoco:    MuJoCo + holosoma (sim-to-sim simulator)
+bash scripts/setup_inference.sh   # hsinference: holosoma_inference + loco_arm_tracking_inference
+```
+
+Activate one with `source scripts/source_<isaacsim|mujoco|inference>_setup.sh`.
+
+## 1. Generate the arm trajectories
+
+The curriculum samples hand targets from three precomputed datasets (~7.2 GB
+each, ~22 GB total), which are generated rather than distributed:
+
+```bash
+source scripts/source_isaacsim_setup.sh
+bash tools/regenerate_trajectories.sh     # writes data/trajectories/*.pt
+```
+
+The script uses the generator settings the released policies were trained with
+and documents them. Generation is seeded (`--seed`, default 0), so a
+regenerated dataset is a fresh draw from the same distribution, not a copy of
+the one we trained on. Expect at least one full dataset of host RAM on top of
+the simulator.
+
+## 2. Train
+
+```bash
+source scripts/source_isaacsim_setup.sh
+python -m holosoma.train_recipe v19_fixed --seed 87                    # logs to Weights & Biases
+python -m holosoma.train_recipe v19_fixed --seed 87 --logger disabled  # no W&B
+python -m holosoma.train_recipe v19_fixed --describe                   # print each phase's settings, no training
+```
+
+A recipe runs six curriculum phases in sequence (A standing with fixed hand
+targets, B standing with arm trajectories, C slow walking, DE walking with arm
+tracking and reward annealing, F fine-tuning, Teleop on teleoperation-like
+targets), each starting from the previous phase's checkpoint; A, B and C end
+early once episodes reach full length. Outputs go to
+`logs/training_pipeline_lm_renew/<timestamp>/phase_<i>_<name>/`, and every
+saved checkpoint is also exported as `model_<step>.onnx` for inference. A full
+run takes 15-18 hours on one 48 GB GPU (NVIDIA L40S).
+
+Useful options: `--set PHASE:key=value` overrides a recipe quantity (the keys
+are documented in `src/holosoma/holosoma/recipes/keys.py`), `--phases`,
+`--iterations PHASE=N`, `--start-checkpoint` / `--start-phase` to resume, and
+`--num-gpus N`. The recipes themselves are in
+`src/holosoma/holosoma/recipes/catalog.py`.
+
+## 3. Sim-to-sim in MuJoCo
+
+Automated (recommended), from any Python 3.8+:
+
+```bash
+python sim2sim/run.py baseline --model logs/.../model_XXXXXXX.onnx
+```
+
+This runs arm tracking, step arm tracking and walking scenarios back to back
+and writes a video, plots and a pass/fail report per scenario; see
+[sim2sim/README.md](sim2sim/README.md), including the force-disturbance suites.
+
+By hand, in two terminals:
+
+```bash
+# terminal 1: the simulator (the robot starts hanging from a gantry)
+source scripts/source_mujoco_setup.sh
+python src/holosoma/holosoma/run_sim.py simulator:mujoco robot:g1-29dof
+
+# terminal 2: the policy
+source scripts/source_inference_setup.sh
+python -m loco_arm_tracking_inference.run_policy \
+    inference:g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj \
+    --task.model-path logs/.../model_XXXXXXX.onnx \
+    --task.ref-motion-path src/loco_arm_tracking_inference/loco_arm_tracking_inference/motions/arm_tracking_ref_ground_heading.npz \
+    --task.interface lo
+```
+
+Press `Enter` in the policy terminal for the stiff hold; in the MuJoCo window
+press `8` until the feet touch the ground and `9` to release the gantry; then
+in the policy terminal press `]` to start the policy.
+
+| Key (policy terminal) | Action |
+|---|---|
+| `]` / `o` | start / stop the policy |
+| `m` | play the reference motion (hand targets) |
+| `w` `s` / `a` `d` | forward / lateral velocity command |
+| `q` `e` | yaw rate command |
+| `z` `c` | raise / lower the base height command |
+
+The bundled motions are a smooth arm-tracking reference, a step reference and a
+standing hold; `motions/generate_arm_motion.py` makes new ones.
+
+## 4. Real robot
+
+Use the same command with the robot's network interface instead of `lo`, and
+turn on the deployment filters:
+
+```bash
+python -m loco_arm_tracking_inference.run_policy \
+    inference:g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj \
+    --task.model-path model.onnx --task.ref-motion-path motion.npz \
+    --task.interface <eth> --task.enable-lpf
+```
+
+`--task.enable-lpf` low-pass filters the joint-velocity observation and the
+torso actions, as in our hardware runs; add `--task.use-joystick` to drive with
+the Unitree remote. Never pass `--task.is-sim` on the robot
+(inference refuses to start with it unless a simulator is running). See
+`src/holosoma_inference/README.md` for the robot setup and safety procedure,
+and test every new policy in sim-to-sim first.
+
+## Tests
+
+```bash
+source scripts/source_isaacsim_setup.sh
+python -m pytest tests
+```
+
+`tests/test_recipe_snapshots.py` checks every recipe phase's resolved config
+against `tools/snapshots/`; regenerate a snapshot with
+`python tools/dump_resolved_config.py tools/snapshots/v19_fixed.txt v19_fixed`
+after an intended change.
+
+## Citation
+
+```bibtex
+@article{TODO,
+  title   = {TODO},
+  author  = {TODO},
+  journal = {TODO},
+  year    = {2026}
+}
+```
+
+## License
+
+Apache-2.0; see [LICENSE](LICENSE). holosoma and the third-party components it
+includes keep their notices in [NOTICE](NOTICE) and
+[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
