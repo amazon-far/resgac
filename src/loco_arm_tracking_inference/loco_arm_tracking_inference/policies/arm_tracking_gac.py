@@ -140,7 +140,7 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
         if self.motion_clip_progressing:
             self._record_eef_extras(self._last_ref_left, self._last_ref_right)
             self._set_motion_timestep()
-            self.tml_motion_ticker = self.curr_motion_timestep
+            self.motion_frame = self.curr_motion_timestep
 
         self._post_tick_hook()
 
@@ -157,17 +157,15 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
                 start_timestep=self.config.task.motion_start_timestep
             )
             self.curr_motion_timestep = self.timestep_util.timestep
-            self.tml_motion_ticker = self.curr_motion_timestep
+            self.motion_frame = self.curr_motion_timestep
 
     def _run_onnx(self, obs):
         """Run the ONNX session and return the raw action vector.
 
         Subclasses with extra outputs override.
         """
-        input_name = self.onnx_input_names[0]
-        ort_inputs = {input_name: obs.astype(np.float32)}
-        ort_outs = self.onnx_policy_session.run(None, ort_inputs)
-        return ort_outs[0].flatten()
+        feed = {self.onnx_input_names[0]: obs.astype(np.float32)}
+        return self.onnx_policy_session.run(None, feed)[0].flatten()
 
     def _build_raw_action(self, action_mujoco_raw):
         """Pre-merge action vector: legs + torso direct, arm residuals clipped/scaled."""
@@ -186,8 +184,8 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
         combined[MUJOCO_ARM_INDICES] = base_arm_actions + raw_action[MUJOCO_ARM_INDICES]
 
         q_target = (
-            combined * self.tml_action_scale_mujoco
-            + self.tml_default_pos_mujoco
+            combined * self.action_scale_mujoco
+            + self.default_pos_mujoco
         )
         self.scaled_policy_action = (
             q_target - self.default_dof_angles
@@ -195,7 +193,7 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
 
     def _update_action_state(self, action_mujoco_raw, base_arm_actions):
         """Stash this tick's actions for next tick's observation builders."""
-        self.tml_last_action = action_mujoco_raw.copy()
+        self.last_raw_action = action_mujoco_raw.copy()
         residual = action_mujoco_raw.copy()
         residual[MUJOCO_ARM_INDICES] = (
             np.clip(residual[MUJOCO_ARM_INDICES], -1.0, 1.0)
@@ -217,11 +215,8 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
         """
         state = self._cached_state
         kin = self._cached_kin
-        self._ensure_heading_initialized(state["base_quat_wxyz"])
 
-        mid = min(self.tml_motion_ticker, self.motion_length - 1)
-        self.ref_joint_pos = self.ref_q_pos[mid]
-        self.ref_joint_vel = self.ref_q_vel[mid]
+        mid = min(self.motion_frame, self.motion_length - 1)
 
         cmd_left, cmd_right = self._get_current_reference_eef_poses(mid)
         cmd_left, cmd_right = self._commands_to_reference_frame(
@@ -258,21 +253,6 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
         return np.concatenate(parts).reshape(1, -1)
 
     # ====================================================================
-    # Obs buffer override (GAC-specific terms)
-    # ====================================================================
-
-    def get_current_obs_buffer_dict(self, robot_state_data):
-        d = super().get_current_obs_buffer_dict(robot_state_data)
-        d["last_residual_policy_action"] = (
-            self.last_residual_policy_action.reshape(1, -1)
-        )
-        d["controller_arm_joint_command"] = (
-            self.last_controller_arm_cmd.reshape(1, -1)
-        )
-        return d
-
-
-    # ====================================================================
     # GAC Controller
     # ====================================================================
 
@@ -288,7 +268,7 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
         Side-effects: caches ``self._cached_state`` and ``self._cached_kin``
         so that ``_build_observation`` can reuse them on the same tick.
         """
-        mid = min(self.tml_motion_ticker, self.motion_length - 1)
+        mid = min(self.motion_frame, self.motion_length - 1)
         cmd_left, cmd_right = self._get_current_reference_eef_poses(mid)
 
         # Stash for eval logging
@@ -417,7 +397,7 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
 
             if self.use_nullspace_rest_posture:
                 q_arm = dof_pos_pin[info["pin_idx"]]
-                q_rest_mujoco = self.tml_default_pos_mujoco[info["mask_idx"]]
+                q_rest_mujoco = self.default_pos_mujoco[info["mask_idx"]]
                 local_order = np.argsort(info["pin_idx"])
                 q_rest_pin = q_rest_mujoco[local_order]
                 qdot_rest = -self.k_null * (q_arm - q_rest_pin)
@@ -438,9 +418,9 @@ class GACArmTrackingPolicy(BaseArmTrackingPolicy):
             self._update_integral_error(self.dt)
 
         # Normalize: action = (q_cmd - default_dof_pos) / action_scale
-        arm_default = self.tml_default_pos_mujoco[MUJOCO_ARM_INDICES]
+        arm_default = self.default_pos_mujoco[MUJOCO_ARM_INDICES]
         arm_scale = np.maximum(
-            self.tml_action_scale_mujoco[MUJOCO_ARM_INDICES], 1e-8
+            self.action_scale_mujoco[MUJOCO_ARM_INDICES], 1e-8
         )
 
         return (q_arm_cmd - arm_default) / arm_scale

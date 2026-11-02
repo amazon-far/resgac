@@ -11,7 +11,6 @@ The mixin in this module operates on these attributes provided by the host:
     self._height_command, self._height_estimation_mode,
     self.reference_frame, self._use_angular_base_jacobian,
     self._use_world_frame, self.motion_clip_progressing,
-    self.tml_heading_initialized, self.tml_init_heading_inv_wxyz,
     self.ref_left_eef_pose, self.ref_right_eef_pose.
 """
 
@@ -20,32 +19,40 @@ from __future__ import annotations
 import numpy as np
 import pinocchio as pin
 
-from holosoma_inference.utils.math.quat import (
-    quat_inverse,
-    quat_to_rpy,
-    rpy_to_quat,
-    wxyz_to_xyzw,
-)
+from holosoma_inference.config.config_values.robot import g1_29dof
+from holosoma_inference.utils.math.quat import wxyz_to_xyzw
 
 
 # ---------------------------------------------------------------------------
 # Joint-ordering constants (G1 29-DOF)
 # ---------------------------------------------------------------------------
-# fmt: off
-# Isaac groups joints by type (pitch/roll/yaw across legs, then torso, then arms),
-# while Mujoco groups by body part (left leg, right leg, waist, left arm, right arm).
-ISAAC_TO_MUJOCO = np.array([
-    0, 3, 6, 9, 13, 17, 1, 4, 7, 10, 14, 18,
-    2, 5, 8, 11, 15, 19, 21, 23, 25, 27, 12, 16, 20, 22, 24, 26, 28,
-])
-MUJOCO_TO_ISAAC = np.array([
-    0, 6, 12, 1, 7, 13, 2, 8, 14, 3, 9, 15, 22, 4, 10, 16, 23,
-    5, 11, 17, 24, 18, 25, 19, 26, 20, 27, 21, 28,
-])
+# MuJoCo and the Unitree SDK list joints by body part (left leg, right leg,
+# waist, left arm, right arm). Isaac lists them breadth-first through the
+# kinematic tree, so joints at the same depth sit together. The ONNX metadata
+# (default_joint_pos, action_scale) is in Isaac order.
+_MUJOCO_JOINTS = tuple(g1_29dof.dof_names)
+_ISAAC_JOINTS = tuple(
+    f"{name}_joint"
+    for depth in (
+        ("left_hip_pitch", "right_hip_pitch", "waist_yaw"),
+        ("left_hip_roll", "right_hip_roll", "waist_roll"),
+        ("left_hip_yaw", "right_hip_yaw", "waist_pitch"),
+        ("left_knee", "right_knee", "left_shoulder_pitch", "right_shoulder_pitch"),
+        ("left_ankle_pitch", "right_ankle_pitch", "left_shoulder_roll", "right_shoulder_roll"),
+        ("left_ankle_roll", "right_ankle_roll", "left_shoulder_yaw", "right_shoulder_yaw"),
+        ("left_elbow", "right_elbow"),
+        ("left_wrist_roll", "right_wrist_roll"),
+        ("left_wrist_pitch", "right_wrist_pitch"),
+        ("left_wrist_yaw", "right_wrist_yaw"),
+    )
+    for name in depth
+)
+# isaac_vector[ISAAC_TO_MUJOCO] is in MuJoCo order; mujoco_vector[MUJOCO_TO_ISAAC] in Isaac order.
+ISAAC_TO_MUJOCO = np.array([_ISAAC_JOINTS.index(j) for j in _MUJOCO_JOINTS])
+MUJOCO_TO_ISAAC = np.array([_MUJOCO_JOINTS.index(j) for j in _ISAAC_JOINTS])
 MUJOCO_LEFT_ARM = np.array([15, 16, 17, 18, 19, 20, 21])
 MUJOCO_RIGHT_ARM = np.array([22, 23, 24, 25, 26, 27, 28])
 MUJOCO_ARM_INDICES = np.concatenate([MUJOCO_LEFT_ARM, MUJOCO_RIGHT_ARM])
-# fmt: on
 
 # Default EEF hold poses (pelvis frame), used before motion starts.
 DEFAULT_LEFT_EEF = np.eye(4)
@@ -234,14 +241,6 @@ class _FramesMixin:
             ref_left = g_WP_inv @ ref_left
             ref_right = g_WP_inv @ ref_right
         return ref_left, ref_right
-
-    def _ensure_heading_initialized(self, base_quat_wxyz):
-        """Lazy IMU heading initialization on first inference call."""
-        if not self.tml_heading_initialized:
-            _, _, yaw = quat_to_rpy(base_quat_wxyz)
-            heading_quat = rpy_to_quat((0, 0, yaw)).reshape(1, 4)
-            self.tml_init_heading_inv_wxyz = quat_inverse(heading_quat)
-            self.tml_heading_initialized = True
 
     def _get_current_reference_eef_poses(self, mid: int):
         """Return reference left/right EEF 4x4 poses at motion index ``mid``.

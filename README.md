@@ -79,11 +79,11 @@ python -m holosoma.train_recipe v19_fixed --describe                   # print e
 A recipe runs six curriculum phases in sequence (A standing with fixed hand
 targets, B standing with arm trajectories, C slow walking, DE walking with arm
 tracking and reward annealing, F fine-tuning, Teleop on teleoperation-like
-targets), each starting from the previous phase's checkpoint; A, B and C end
+targets), each starting from the previous phase's checkpoint; A, B and C can end
 early once episodes reach full length. Outputs go to
 `logs/training_pipeline_lm_renew/<timestamp>/phase_<i>_<name>/`, and every
 saved checkpoint is also exported as `model_<step>.onnx` for inference. A full
-run takes 15-18 hours on one 48 GB GPU (NVIDIA L40S).
+run takes about 18 hours on one 48 GB GPU (NVIDIA L40S).
 
 Useful options: `--set PHASE:key=value` overrides a recipe quantity (the keys
 are documented in `src/holosoma/holosoma/recipes/keys.py`), `--phases`,

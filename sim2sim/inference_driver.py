@@ -153,7 +153,7 @@ class Operator:
             "policy_on": bool(p.use_policy_action),
             "init_state": bool(p.get_ready_state),
             "motion_playing": bool(getattr(p, "motion_clip_progressing", False)),
-            "motion_index": int(getattr(p, "tml_motion_ticker", getattr(p, "curr_motion_timestep", 0))),
+            "motion_index": int(getattr(p, "motion_frame", getattr(p, "curr_motion_timestep", 0))),
         }
         if hasattr(p, "lin_vel_command"):
             state["vx"], state["vy"] = (float(v) for v in p.lin_vel_command[0, :2])

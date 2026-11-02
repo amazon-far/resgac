@@ -30,11 +30,6 @@ class ActionHistoryMixin:
         self._prev_raw_action = self._held_prev_raw_action.copy()
         self._held_prev_raw_action = action_mujoco_raw.copy()
 
-    def get_current_obs_buffer_dict(self, robot_state_data):
-        d = super().get_current_obs_buffer_dict(robot_state_data)
-        d["prev_prev_action"] = self._prev_raw_action.reshape(1, -1)
-        return d
-
     # ====================================================================
     # Inference template hook
     # ====================================================================

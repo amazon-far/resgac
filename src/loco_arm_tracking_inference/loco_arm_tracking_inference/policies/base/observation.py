@@ -5,7 +5,7 @@ operates on these attributes provided by the host:
     self.pose_error, self.integral_error, self.ee_body_twist_state
     self.leaky_sigma, self.max_integral,
     self.integral_gate_width_pos, self.integral_gate_width_rot
-    self.tml_default_pos_mujoco, self._sensor_noise_rng
+    self.default_pos_mujoco, self._sensor_noise_rng
     self.config, self.pinocchio_robot
     self._use_angular_base_jacobian
 plus everything required by the FK / reference-frame helpers in
@@ -169,7 +169,7 @@ class _ObsMixin:
         ).flatten()
 
         ang_vel_raw = state["ang_vel"]
-        dof_pos_raw = state["dof_pos"] - self.tml_default_pos_mujoco
+        dof_pos_raw = state["dof_pos"] - self.default_pos_mujoco
         dof_vel_raw = state["dof_vel"]
 
         # Inject sensor noise before scaling (matching training order)

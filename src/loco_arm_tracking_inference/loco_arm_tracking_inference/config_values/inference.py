@@ -12,26 +12,26 @@ from holosoma_inference.config.config_values import robot
 
 from loco_arm_tracking_inference.config_values import observation, task
 
+# PD gains per motor type: holosoma's G1 training values
+# (src/holosoma/holosoma/config_values/robot.py, STIFFNESS_* / DAMPING_*),
+# rounded to 4 decimals as deployed.
+_MOTOR_KP = {"4010": 16.778327481, "5020": 14.250623098, "2x5020": 28.501246196,
+             "7520_14": 40.179238471, "7520_22": 99.098427777}
+_MOTOR_KD = {"4010": 1.068141502, "5020": 0.907222843, "2x5020": 1.814445687,
+             "7520_14": 2.557889765, "7520_22": 6.308801854}
+_LEG = ("7520_14", "7520_22", "7520_14", "7520_22", "2x5020", "2x5020")  # hip pitch/roll/yaw, knee, ankle pitch/roll
+_WAIST = ("7520_14", "2x5020", "2x5020")  # yaw, roll, pitch
+_ARM = ("5020",) * 5 + ("4010",) * 2  # shoulder pitch/roll/yaw, elbow, wrist roll; wrist pitch/yaw
+_G1_MOTORS = _LEG + _LEG + _WAIST + _ARM + _ARM  # MuJoCo joint order
+
 # fmt: off
 
 # G1 29-DoF with the PD gains and stiff-startup pose the policies were trained
 # and deployed with.
 _g1_29dof_loco_arm_tracking_robot = replace(
     robot.g1_29dof,
-    motor_kp=(
-        40.1792, 99.0984, 40.1792, 99.0984, 28.5012, 28.5012,  # left leg
-        40.1792, 99.0984, 40.1792, 99.0984, 28.5012, 28.5012,  # right leg
-        40.1792, 28.5012, 28.5012,                              # waist
-        14.2506, 14.2506, 14.2506, 14.2506, 14.2506, 16.7783, 16.7783,  # left arm
-        14.2506, 14.2506, 14.2506, 14.2506, 14.2506, 16.7783, 16.7783,  # right arm
-    ),
-    motor_kd=(
-        2.5579, 6.3088, 2.5579, 6.3088, 1.8144, 1.8144,  # left leg
-        2.5579, 6.3088, 2.5579, 6.3088, 1.8144, 1.8144,  # right leg
-        2.5579, 1.8144, 1.8144,                            # waist
-        0.9072, 0.9072, 0.9072, 0.9072, 0.9072, 1.0681, 1.0681,  # left arm
-        0.9072, 0.9072, 0.9072, 0.9072, 0.9072, 1.0681, 1.0681,  # right arm
-    ),
+    motor_kp=tuple(round(_MOTOR_KP[m], 4) for m in _G1_MOTORS),
+    motor_kd=tuple(round(_MOTOR_KD[m], 4) for m in _G1_MOTORS),
     stiff_startup_pos=(
         -0.312, 0.0, 0.0, 0.669, -0.363, 0.0,   # left leg
         -0.312, 0.0, 0.0, 0.669, -0.363, 0.0,   # right leg

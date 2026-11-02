@@ -17,14 +17,13 @@ from holosoma_inference.config.config_types.inference import InferenceConfig
 from holosoma_inference.policies.base import BasePolicy
 from holosoma_inference.policies.wbt import WholeBodyTrackingPolicy
 from holosoma_inference.policies.wbt_utils import PinocchioRobot
-from holosoma_inference.utils.math.quat import matrix_from_quat, quat_inverse, quat_to_rpy, rpy_to_quat
+from holosoma_inference.utils.math.quat import matrix_from_quat, quat_to_rpy, rpy_to_quat
 
 from .frames import (
     ISAAC_TO_MUJOCO,
     MUJOCO_ARM_INDICES,
     MUJOCO_LEFT_ARM,
     MUJOCO_RIGHT_ARM,
-    MUJOCO_TO_ISAAC,
     DEFAULT_LEFT_EEF,
     DEFAULT_RIGHT_EEF,
     rotmat_to_quat_wxyz,
@@ -50,11 +49,10 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
     _policy_label: str = "arm tracking"
 
     def __init__(self, config: InferenceConfig):
-        # Common mutable state
-        self.tml_last_action = np.zeros(29)
-        self.tml_motion_ticker = 0
-        self.tml_heading_initialized = False
-        self.tml_init_heading_inv_wxyz = None
+        # Per-tick state: the previous raw ONNX action (MuJoCo order) and the
+        # reference-motion frame the hand targets are read from.
+        self.last_raw_action = np.zeros(29)
+        self.motion_frame = 0
 
         # World-frame reference handling
         self.world_frame_ref = getattr(config.task, "world_frame_ref", False)
@@ -201,17 +199,16 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
     # ====================================================================
 
     def _load_default_joint_pos(self, meta: dict):
+        """Joint offsets the actions are added to, in MuJoCo order."""
         if "default_joint_pos" in meta:
             isaac = np.array([float(x) for x in meta["default_joint_pos"].split(",")])
-            self.tml_default_pos_isaac = isaac
-            self.tml_default_pos_mujoco = isaac[ISAAC_TO_MUJOCO]
+            self.default_pos_mujoco = isaac[ISAAC_TO_MUJOCO]
         else:
-            self.tml_default_pos_mujoco = np.array(self.config.robot.default_dof_angles, dtype=np.float64)
+            self.default_pos_mujoco = np.array(self.config.robot.default_dof_angles, dtype=np.float64)
             # Fix: override shoulder_roll defaults to match training config
             # Training uses 0.8/-0.8, inference robot config has 0.2/-0.2
-            self.tml_default_pos_mujoco[MUJOCO_LEFT_ARM[1]] = 0.8  # left_shoulder_roll
-            self.tml_default_pos_mujoco[MUJOCO_RIGHT_ARM[1]] = -0.8  # right_shoulder_roll
-            self.tml_default_pos_isaac = self.tml_default_pos_mujoco[MUJOCO_TO_ISAAC]
+            self.default_pos_mujoco[MUJOCO_LEFT_ARM[1]] = 0.8  # left_shoulder_roll
+            self.default_pos_mujoco[MUJOCO_RIGHT_ARM[1]] = -0.8  # right_shoulder_roll
             logger.warning(
                 "ONNX metadata missing 'default_joint_pos'; "
                 "using robot config default_dof_angles (with shoulder_roll fix)"
@@ -222,16 +219,16 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
             raw = np.array([float(x) for x in meta["action_scale"].split(",")])
             if len(raw) != 29:
                 raw = np.ones(29) * raw
-            self.tml_action_scale_mujoco = raw[ISAAC_TO_MUJOCO]
+            self.action_scale_mujoco = raw[ISAAC_TO_MUJOCO]
         else:
-            self.tml_action_scale_mujoco = np.ones(29) * 0.25
+            self.action_scale_mujoco = np.ones(29) * 0.25
             logger.warning("ONNX metadata missing 'action_scale'; defaulting to 0.25")
 
         # Override arm action_scale to 1.0 (matching arm_action_scale_override
         # in training ActionManagerCfg). The global 0.25 is tuned for leg PD
         # stability; arms use 1.0 so that arm_residual_scale can stay smaller.
         if self.enable_arm_action_scale_override:
-            self.tml_action_scale_mujoco[MUJOCO_ARM_INDICES] = 1.0
+            self.action_scale_mujoco[MUJOCO_ARM_INDICES] = 1.0
 
     def _load_pinocchio(self, meta: dict):
         urdf_path = getattr(self.config.task, "robot_urdf_path", "")
@@ -250,24 +247,33 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
         self.pinocchio_robot = PinocchioRobot(self.config.robot, robot_urdf_text)
 
     def _load_reference_motion(self):
+        """Load the hand-target reference motion (.npz).
+
+        Keys used: ``left_eef_pose`` / ``right_eef_pose`` ([T, 4, 4], in the
+        policy's reference frame; the default hold poses when absent) and
+        ``joint_pos`` ([T, 29], Isaac order; its first frame is the target of
+        the init ramp, the default pose when absent).
+        """
         ref_motion_path = self.config.task.ref_motion_path
         if not ref_motion_path:
             raise ValueError("task.ref_motion_path must be provided for arm tracking")
+        motion = np.load(ref_motion_path)
+        lengths = {motion[k].shape[0] for k in ("left_eef_pose", "right_eef_pose", "joint_pos") if k in motion}
+        if len(lengths) != 1:
+            raise ValueError(f"{ref_motion_path}: needs left/right_eef_pose or joint_pos, all of one length")
+        self.motion_length = lengths.pop()
 
-        self.ref_motion = np.load(ref_motion_path)
-        self.motion_length = self.ref_motion["joint_pos"].shape[0]
-        self.ref_q_pos = self.ref_motion["joint_pos"].copy()  # [T, 29] Isaac order
-        self.ref_q_vel = self.ref_motion["joint_vel"].copy()  # [T, 29] Isaac order
-        self.ref_anchor_poses = self.ref_motion["body_pos_w"][:, 0].copy()
-        self.ref_anchor_orns_wxyz = self.ref_motion["body_quat_w"][:, 0].copy()
+        def eef_track(key, hold_pose):
+            if key in motion:
+                return motion[key].copy()
+            return np.tile(hold_pose, (self.motion_length, 1, 1))
 
-        # EEF reference poses (default to hold poses if absent)
-        self.ref_left_eef_pose = np.tile(DEFAULT_LEFT_EEF, (self.motion_length, 1, 1))
-        self.ref_right_eef_pose = np.tile(DEFAULT_RIGHT_EEF, (self.motion_length, 1, 1))
-        if "left_eef_pose" in self.ref_motion:
-            self.ref_left_eef_pose = self.ref_motion["left_eef_pose"].copy()
-        if "right_eef_pose" in self.ref_motion:
-            self.ref_right_eef_pose = self.ref_motion["right_eef_pose"].copy()
+        self.ref_left_eef_pose = eef_track("left_eef_pose", DEFAULT_LEFT_EEF)
+        self.ref_right_eef_pose = eef_track("right_eef_pose", DEFAULT_RIGHT_EEF)
+        if "joint_pos" in motion:
+            self.init_q_mujoco = motion["joint_pos"][0][ISAAC_TO_MUJOCO]
+        else:
+            self.init_q_mujoco = self.default_pos_mujoco.copy()
 
         logger.info(f"Reference motion loaded: {self.motion_length} frames from {ref_motion_path}")
 
@@ -292,22 +298,6 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
                 f"  but policy reference_frame='ground_heading'. "
                 f"EEF commands will have wrong z!\n" + "!" * 70
             )
-
-        # Initial reference heading
-        self.ref_init_root_pos = self.ref_anchor_poses[0].copy()
-        self.ref_init_root_pos[2] = 0.0
-        _, _, ref_yaw = quat_to_rpy(self.ref_anchor_orns_wxyz[0])
-        ref_heading_quat_wxyz = rpy_to_quat((0, 0, ref_yaw)).reshape(1, 4)
-        self.ref_init_heading_inv_wxyz = quat_inverse(ref_heading_quat_wxyz)
-
-        # First-frame joint positions for init target (Mujoco order)
-        self.tml_init_q_mujoco = self.ref_q_pos[0, ISAAC_TO_MUJOCO]
-
-        # Dummy values so WholeBodyTrackingPolicy._capture_policy_state doesn't crash
-        self.motion_command_0 = np.zeros((1, 58))
-        self.ref_quat_xyzw_0 = np.zeros((1, 4))
-        self.motion_command_t = self.motion_command_0.copy()
-        self.ref_quat_xyzw_t = self.ref_quat_xyzw_0.copy()
 
     def _setup_pinocchio_frames(self):
         self.pinocchio2real_index = np.argsort(self.pinocchio_robot.real2pinocchio_index)
@@ -576,47 +566,33 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
         )
 
     # ====================================================================
-    # Init target / obs buffer
+    # Init ramp and observation buffer
     # ====================================================================
 
     def get_init_target(self, robot_state_data):
-        """Interpolate toward first frame of the reference motion."""
+        """Ramp from the current joints to the motion's first-frame pose (key ``i``).
+
+        Same 500-tick linear ramp as ``WholeBodyTrackingPolicy``; the target is
+        ``init_q_mujoco`` from the reference motion instead of the WBT motion
+        command.
+        """
         dof_pos = robot_state_data[:, 7 : 7 + self.num_dofs]
-        if self.get_ready_state:
-            target = self.tml_init_q_mujoco.reshape(1, -1)
-            q_target = dof_pos + (target - dof_pos) * (self.init_count / 500)
-            self.init_count += 1
-            return q_target
-        return dof_pos
+        if not self.get_ready_state:
+            return dof_pos
+        alpha = self.init_count / 500
+        self.init_count += 1
+        return dof_pos + alpha * (self.init_q_mujoco.reshape(1, -1) - dof_pos)
 
     def get_current_obs_buffer_dict(self, robot_state_data):
-        """Provide observation buffer for BasePolicy compatibility.
-
-        Not used during normal inference (obs are built directly), but
-        needed if prepare_obs_for_rl is ever called outside rl_inference.
-        Subclasses may extend this.
-        """
-        n = self.num_dofs
-        d = {}
-        d["arm_command"] = np.zeros((1, 18))
-        d["ee_error_pose"] = np.zeros((1, 18))
-        d["base_pos"] = robot_state_data[:, :3]
-        d["base_rot6d"] = np.zeros((1, 6))
-        d["projected_gravity"] = np.zeros((1, 3))
-        d["base_ang_vel"] = robot_state_data[:, 7 + n + 3 : 7 + n + 6]
-        d["dof_pos_relative"] = robot_state_data[:, 7 : 7 + n] - self.tml_default_pos_mujoco
-        d["dof_vel"] = robot_state_data[:, 7 + n + 6 : 7 + n + 6 + n]
-        d["last_action"] = self.tml_last_action.reshape(1, -1)
-        return d
+        """Unused: ``rl_inference`` builds the observation in ``_build_observation``."""
+        raise NotImplementedError("loco-arm tracking policies build their observation in _build_observation")
 
     # ====================================================================
     # Lifecycle handlers
     # ====================================================================
 
-    def _handle_start_policy(self):
-        BasePolicy._handle_start_policy(self)
-        self._stiff_hold_active = False
-        self.tml_heading_initialized = False
+    def _reset_init_frame(self):
+        """Forget the initialized frame; the next policy start captures a new one."""
         self._init_root_pose = None
         self._init_root_pose_inv = None
         self._imu_init_rot_inv = None
@@ -626,6 +602,21 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
         self._frame_init_source = None
         self._sim_pos_init = None
         self._use_world_frame = False
+
+    def _reset_motion(self):
+        """Stop the reference motion and rewind it to frame 0."""
+        self.motion_clip_progressing = False
+        self.timestep_util.reset(start_timestep=0)
+        self.curr_motion_timestep = self.timestep_util.timestep
+        self.motion_frame = 0
+
+    def _handle_start_policy(self):
+        # BasePolicy's start, not WholeBodyTrackingPolicy's: the WBT start
+        # aligns to the yaw of a WBT motion command, which these policies do
+        # not have. The frame is captured below instead.
+        BasePolicy._handle_start_policy(self)
+        self._stiff_hold_active = False
+        self._reset_init_frame()
         self._reset_shared_obs_state()
         self._resolve_pelvis_localization()
         # Recreate the eval logger if a previous stop saved and released it.
@@ -652,6 +643,7 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
         )
 
     def _handle_stop_policy(self):
+        """Stop the policy (saving the eval log if enabled) and return to stiff hold."""
         if self.eval_logger:
             try:
                 save_path = f"{self.config.task.eval_log_dir}/eval_{int(time.time())}.npz"
@@ -663,21 +655,9 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
         self.use_policy_action = False
         self.get_ready_state = False
         self._stiff_hold_active = True
-        self.motion_clip_progressing = False
-        self.timestep_util.reset(start_timestep=0)
-        self.curr_motion_timestep = self.timestep_util.timestep
-        self.tml_motion_ticker = 0
-        self.tml_last_action = np.zeros(29)
-        self.tml_heading_initialized = False
-        self._init_root_pose = None
-        self._init_root_pose_inv = None
-        self._imu_init_rot_inv = None
-        self._imu_init_quat_wxyz = None
-        self._external_init_pelvis_pose = None
-        self._frame_init_timestamp = None
-        self._frame_init_source = None
-        self._sim_pos_init = None
-        self._use_world_frame = False
+        self._reset_motion()
+        self.last_raw_action = np.zeros(29)
+        self._reset_init_frame()
         self._reset_shared_obs_state()
         if hasattr(self.interface, "no_action"):
             self.interface.no_action = 0
@@ -686,7 +666,7 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
     def _handle_start_motion_clip(self):
         self._reset_shared_obs_state()
         super()._handle_start_motion_clip()
-        self.tml_motion_ticker = 0
+        self.motion_frame = 0
 
     def handle_keyboard_button(self, keycode):
         if keycode == "h":
@@ -700,7 +680,7 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
         self._use_world_frame = False
         self.timestep_util.reset(start_timestep=self.config.task.motion_start_timestep)
         self.curr_motion_timestep = self.timestep_util.timestep
-        self.tml_motion_ticker = self.curr_motion_timestep
+        self.motion_frame = self.curr_motion_timestep
         self.logger.info(colored("HALT: policy active, holding at init pose", "yellow"))
 
     # ====================================================================
@@ -714,7 +694,7 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
             "left_eef_command_rot": ref_left[:3, :3].flatten(),
             "right_eef_command_pos": ref_right[:3, 3],
             "right_eef_command_rot": ref_right[:3, :3].flatten(),
-            "last_action": getattr(self, "last_residual_policy_action", self.tml_last_action).copy(),
+            "last_action": getattr(self, "last_residual_policy_action", self.last_raw_action).copy(),
             "scaled_policy_action": self.scaled_policy_action.flatten().copy(),
         }
         # Repeat immutable initialization metadata per sample so either logger
@@ -772,75 +752,29 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
             self.eval_logger.record(extras=extras)
 
     # ====================================================================
-    # Policy state (multi-slot support)
+    # Policy slots (several --task.model-path values, switched with keys 1-9)
     # ====================================================================
 
+    # What setup_policy loads from each model, beyond BasePolicy's ONNX session.
+    _PER_MODEL_STATE = ("default_pos_mujoco", "action_scale_mujoco")
+
     def _capture_policy_state(self):
-        state = BasePolicy._capture_policy_state(self)
-        state.update(
-            {
-                "tml_default_pos_isaac": self.tml_default_pos_isaac.copy(),
-                "tml_default_pos_mujoco": self.tml_default_pos_mujoco.copy(),
-                "tml_action_scale_mujoco": self.tml_action_scale_mujoco.copy(),
-                "ref_motion": self.ref_motion,
-                "motion_length": self.motion_length,
-                "ref_q_pos": self.ref_q_pos,
-                "ref_q_vel": self.ref_q_vel,
-                "ref_anchor_poses": self.ref_anchor_poses,
-                "ref_anchor_orns_wxyz": self.ref_anchor_orns_wxyz,
-                "ref_init_root_pos": self.ref_init_root_pos.copy(),
-                "ref_init_heading_inv_wxyz": self.ref_init_heading_inv_wxyz.copy(),
-                "tml_init_q_mujoco": self.tml_init_q_mujoco.copy(),
-                "motion_command_0": np.zeros((1, 58)),
-                "ref_quat_xyzw_0": np.zeros((1, 4)),
-                "integral_error_left": self.integral_error["left"].copy(),
-                "integral_error_right": self.integral_error["right"].copy(),
-            }
-        )
+        state = BasePolicy._capture_policy_state(self)  # WBT's adds WBT motion-command state
+        state.update({name: getattr(self, name).copy() for name in self._PER_MODEL_STATE})
         return state
 
     def _restore_policy_state(self, state):
         BasePolicy._restore_policy_state(self, state)
-        self.tml_default_pos_isaac = state["tml_default_pos_isaac"].copy()
-        self.tml_default_pos_mujoco = state["tml_default_pos_mujoco"].copy()
-        self.tml_action_scale_mujoco = state["tml_action_scale_mujoco"].copy()
-        self.ref_motion = state["ref_motion"]
-        self.motion_length = state["motion_length"]
-        self.ref_q_pos = state["ref_q_pos"]
-        self.ref_q_vel = state["ref_q_vel"]
-        self.ref_anchor_poses = state["ref_anchor_poses"]
-        self.ref_anchor_orns_wxyz = state["ref_anchor_orns_wxyz"]
-        self.ref_init_root_pos = state["ref_init_root_pos"].copy()
-        self.ref_init_heading_inv_wxyz = state["ref_init_heading_inv_wxyz"].copy()
-        self.tml_init_q_mujoco = state["tml_init_q_mujoco"].copy()
-        self.motion_command_0 = np.zeros((1, 58))
-        self.ref_quat_xyzw_0 = np.zeros((1, 4))
-        self.motion_command_t = self.motion_command_0.copy()
-        self.ref_quat_xyzw_t = self.ref_quat_xyzw_0.copy()
-
-        # Restore integral error if present, otherwise reset
-        if "integral_error_left" in state:
-            self.integral_error["left"][:] = state["integral_error_left"]
-            self.integral_error["right"][:] = state["integral_error_right"]
-        else:
-            self._reset_shared_obs_state()
-
-        # Reset runtime state
-        self.motion_clip_progressing = False
-        self.timestep_util.reset(start_timestep=0)
-        self.curr_motion_timestep = self.timestep_util.timestep
-        self.tml_motion_ticker = 0
+        for name in self._PER_MODEL_STATE:
+            setattr(self, name, state[name].copy())
+        # A switched-in model starts from stiff hold with fresh per-tick state.
         self._stiff_hold_active = True
-        self.tml_last_action = np.zeros(29)
-        self.tml_heading_initialized = False
-        self._use_world_frame = False
-        self._init_root_pose = None
-        self._init_root_pose_inv = None
-        self._imu_init_rot_inv = None
-        self._imu_init_quat_wxyz = None
-        self._external_init_pelvis_pose = None
-        self._frame_init_timestamp = None
-        self._frame_init_source = None
-        self._sim_pos_init = None
-        self.robot_yaw_offset = 0.0
+        self._reset_motion()
+        self.last_raw_action = np.zeros(29)
+        self._reset_init_frame()
         self._reset_shared_obs_state()
+
+    def _on_policy_switched(self, model_path: str):
+        # _restore_policy_state already reset everything; WholeBodyTrackingPolicy's
+        # hook would reset WBT motion-command state these policies do not have.
+        BasePolicy._on_policy_switched(self, model_path)

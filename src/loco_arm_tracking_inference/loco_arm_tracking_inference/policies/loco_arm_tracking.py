@@ -53,11 +53,8 @@ class LocoArmTrackingPolicy(LocomotionMixin, GACArmTrackingPolicy):
         """
         state = self._cached_state
         kin = self._cached_kin
-        self._ensure_heading_initialized(state["base_quat_wxyz"])
 
-        mid = min(self.tml_motion_ticker, self.motion_length - 1)
-        self.ref_joint_pos = self.ref_q_pos[mid]
-        self.ref_joint_vel = self.ref_q_vel[mid]
+        mid = min(self.motion_frame, self.motion_length - 1)
 
         ref_left, ref_right = self._get_current_reference_eef_poses(mid)
 
