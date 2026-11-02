@@ -120,7 +120,7 @@ def dof_pos_relative(env, **kwargs) -> torch.Tensor:
 
     Shape: [num_envs, num_dof]
     """
-    return env.simulator.dof_pos - _get_tml_default_pos(env)
+    return env.simulator.dof_pos - env.default_dof_pos[0]
 
 
 def dof_vel(env, **kwargs) -> torch.Tensor:
@@ -180,18 +180,6 @@ def controller_arm_joint_command(env, **kwargs) -> torch.Tensor:
     if get_base_arm_actions is None:
         return torch.zeros((env.num_envs, len(env.arm_dof_indices)), device=env.device)
     return get_base_arm_actions(force_recompute=False)
-
-
-def _get_tml_default_pos(env) -> torch.Tensor:
-    """Get TML default joint positions.
-    
-    For now, use the environment's default_dof_pos. In the future, this could
-    load from holosoma_inference ONNX metadata to ensure exact alignment.
-    
-    Returns:
-        Tensor of shape [num_dof] with default joint positions
-    """
-    return env.default_dof_pos[0]  # [num_dof]
 
 
 def _get_arm_command_state(env):
