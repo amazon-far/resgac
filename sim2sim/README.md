@@ -6,11 +6,12 @@ exactly as in the manual two-terminal workflow. Each run follows a fixed,
 versioned operator script and writes video, logs, plots and a report.
 
 ```bash
-python sim2sim/run.py --list                                  # scenarios and suites
-python sim2sim/run.py arm_track_v1 --model model.onnx         # one scenario, v19_fixed preset
-python sim2sim/run.py baseline --model model.onnx \
-    --preset g1-29dof-loco-arm-tracking-v19-ground-heading-angj   # a v19 model
-python sim2sim/run.py walk_v1 --model model.onnx -- --task.sensor-noise   # extra args go to run_policy
+M=src/loco_arm_tracking_inference/loco_arm_tracking_inference/models
+python sim2sim/run.py --list                                                   # scenarios and suites
+python sim2sim/run.py arm_track_v1 --model $M/g1_loco_arm_tracking_v19_fixed.onnx   # one scenario, v19_fixed preset
+python sim2sim/run.py baseline --model $M/g1_loco_arm_tracking_v19.onnx \
+    --preset g1-29dof-loco-arm-tracking-v19-ground-heading-angj                    # a v19 model
+python sim2sim/run.py walk_v1 --model model.onnx -- --task.sensor-noise         # extra args go to run_policy
 ```
 
 Any Python 3.8+ runs `run.py` (standard library only). It launches the sim in

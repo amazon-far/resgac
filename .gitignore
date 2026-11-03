@@ -11,6 +11,7 @@ MUJOCO_LOG.TXT
 # Trained models. holosoma_inference's bundled example models are tracked.
 *.onnx
 !src/holosoma_inference/holosoma_inference/models/**/*.onnx
+!src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/*.onnx
 
 # Generated trajectory datasets (tools/regenerate_trajectories.sh), ~7 GB each
 /data/

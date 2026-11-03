@@ -24,4 +24,4 @@ g1-29dof-loco-arm-tracking-v19-ground-heading-angj = "loco_arm_tracking_inferenc
 g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj = "loco_arm_tracking_inference.config_values.inference:g1_29dof_loco_arm_tracking_v19_fixed_ground_heading_angj"
 
 [tool.setuptools.package-data]
-loco_arm_tracking_inference = ["urdf/*.urdf", "motions/*.npz"]
+loco_arm_tracking_inference = ["urdf/*.urdf", "motions/*.npz", "models/*.onnx"]

@@ -37,6 +37,24 @@ all-original and one all-mirrored actor update per iteration, so a v19 trained
 from this repository matches the paper's configuration but not its exact
 updates.
 
+### Pretrained models
+
+In `src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/`:
+
+| File | Preset | Model |
+|---|---|---|
+| `g1_loco_arm_tracking_v19_fixed.onnx` | `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | trained with this repository's `v19_fixed` recipe (seed 87, 200,453 iterations) |
+| `g1_loco_arm_tracking_v19.onnx` | `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | the paper's policy (seed 87, 202,164 iterations), trained before the paired symmetry updates |
+
+Sim-to-sim baseline with this repository's harness (`sim2sim/run.py baseline`),
+mean end-effector position error, left / right hand:
+
+| Scenario | v19 | v19_fixed |
+|---|---|---|
+| `arm_track_v1` (smooth arm tracking) | 13.8 / 11.3 mm | 13.9 / 11.2 mm |
+| `arm_step_v1` (step targets) | 9.8 / 11.1 mm | 9.7 / 10.6 mm |
+| `walk_v1` (walking, arms held) | 3.3 / 3.4 mm | 2.2 / 2.2 mm |
+
 ## Installation
 
 Linux with an NVIDIA GPU for training; MuJoCo and inference also run on CPU.
@@ -96,8 +114,10 @@ are documented in `src/holosoma/holosoma/recipes/keys.py`), `--phases`,
 Automated (recommended), from any Python 3.8+:
 
 ```bash
-python sim2sim/run.py baseline --model logs/.../model_XXXXXXX.onnx
+python sim2sim/run.py baseline --model src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/g1_loco_arm_tracking_v19_fixed.onnx
 ```
+
+For your own runs, pass the exported `logs/.../model_<step>.onnx` and its preset (`--preset`).
 
 This runs arm tracking, step arm tracking and walking scenarios back to back
 and writes a video, plots and a pass/fail report per scenario; see
@@ -114,7 +134,7 @@ python src/holosoma/holosoma/run_sim.py simulator:mujoco robot:g1-29dof
 source scripts/source_inference_setup.sh
 python -m loco_arm_tracking_inference.run_policy \
     inference:g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj \
-    --task.model-path logs/.../model_XXXXXXX.onnx \
+    --task.model-path src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/g1_loco_arm_tracking_v19_fixed.onnx \
     --task.ref-motion-path src/loco_arm_tracking_inference/loco_arm_tracking_inference/motions/arm_tracking_ref_ground_heading.npz \
     --task.interface lo
 ```

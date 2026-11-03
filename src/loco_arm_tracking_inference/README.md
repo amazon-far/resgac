@@ -11,7 +11,8 @@ python -m loco_arm_tracking_inference.run_policy inference:<preset> \
 ```
 
 `run_policy` accepts holosoma_inference's own presets as well as the two below;
-`--help` lists every option.
+`--help` lists every option. Trained models for both presets are in `models/`
+(`g1_loco_arm_tracking_v19_fixed.onnx`, `g1_loco_arm_tracking_v19.onnx`).
 
 ## Presets
 
@@ -64,5 +65,6 @@ infinity | conduct | hold`; `--help`).
 | `policies/loco_arm_tracking*.py` | the policy chain: locomotion, action history, height command, posture command (v19), raw action history (v19_fixed) |
 | `policies/mixins/` | the per-feature mixins those classes combine |
 | `config_values/` | the presets, task configs and observation layouts |
+| `models/*.onnx` | the trained v19_fixed and v19 policies |
 | `urdf/g1_29dof.urdf` | the URDF used for forward kinematics |
 | `sim_localization.py` | subscriber for the simulator's ground-truth pelvis pose |
