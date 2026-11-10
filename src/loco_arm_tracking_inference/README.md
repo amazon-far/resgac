@@ -52,7 +52,7 @@ match. Each step it:
 | `arm_tracking_ref_ground_heading.npz` | smooth arm tracking |
 | `arm_tracking_ref_step_ground_heading.npz` | step changes in the hand targets |
 | `arm_tracking_hold_ref_ground_heading.npz` | a standing hold |
-| `arm_tracking_infinity_ground_heading.npz` | figure-eight with both hands (3 loops); the README's demo |
+| `arm_tracking_infinity_ground_heading.npz` | infinity shape with both hands (3 loops); the README's demo |
 
 `motions/generate_arm_motion.py` makes new ones (`--mode random | square |
 infinity | conduct | hold`; `--help`).

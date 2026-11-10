@@ -425,9 +425,9 @@ def generate_infinity_motion(
     vertical_offset: float = 0.13,
     nominal_height: float = NOMINAL_HEIGHT,
 ):
-    """Generate a figure-eight (Gerono lemniscate) EEF motion in the world frame.
+    """Generate an infinity-shape (Gerono lemniscate) EEF motion in the world frame.
 
-    Both hands trace an infinity/figure-eight symbol in the YZ plane
+    Both hands trace an infinity shape in the YZ plane
     (lateral/up) centered on their initial positions.  The Gerono
     parameterization is used because it is smooth (C-inf), periodic, and
     self-intersecting at the center:
@@ -868,7 +868,7 @@ def main():
     parser.add_argument("--mode", type=str, default="random",
                         choices=["random", "square", "infinity", "conduct", "hold"],
                         help="Motion type: 'random' (joint sampling), 'square' (YZ plane, world frame), "
-                             "'infinity' (figure-eight / Gerono lemniscate, YZ plane, ground_heading), "
+                             "'infinity' (infinity shape / Gerono lemniscate, YZ plane, ground_heading), "
                              "'conduct' (4/4 conducting with the right arm, left arm held, "
                              "ground_heading), "
                              "or 'hold' (default pose for 1000 frames after 250-frame safety prefix)")
@@ -884,10 +884,10 @@ def main():
                              "Suggested range: 0.15 (smooth) to 0.5 (diverse).")
     parser.add_argument("--num-loops", type=int, default=1, help="Number of loops (square / infinity modes)")
     parser.add_argument("--width", type=float, default=0.24,
-                        help="Figure-eight full lateral (Y) span in meters (infinity mode); "
+                        help="Infinity-shape full lateral (Y) span in meters (infinity mode); "
                              "the sweep is +/- width/2")
     parser.add_argument("--height", type=float, default=0.12,
-                        help="Figure-eight vertical (Z) extent in meters (infinity mode)")
+                        help="Infinity-shape vertical (Z) extent in meters (infinity mode)")
     parser.add_argument("--lateral-offset", type=float, default=0.25,
                         help="Hold-pose |y| of each hand in meters (infinity mode). "
                              "The policy's built-in hold pose uses 0.20.")
@@ -917,7 +917,7 @@ def main():
                         help="Lateral |Y| offset of the conducting center in meters (conduct mode); "
                              "applied to the robot's right")
     parser.add_argument("--frames-per-loop", type=int, default=300,
-                        help="Frames per figure-eight loop (infinity mode; 300 = 6 s at 50 Hz)")
+                        help="Frames per infinity loop (infinity mode; 300 = 6 s at 50 Hz)")
     parser.add_argument("--frame", type=str, default="ground_heading",
                         choices=["ground_heading", "pelvis"],
                         help="Reference frame for infinity/conduct EEF poses. "

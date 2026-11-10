@@ -1,42 +1,38 @@
+
 # Compiled Python bytecode
-*.py[cod]
-__pycache__
-*.egg-info
-
-# Log files
-*.log
-# MuJoCo writes this render log to the working dir on headless runs
-MUJOCO_LOG.TXT
-
-# Trained models. holosoma_inference's bundled example models are tracked.
-*.onnx
-!src/holosoma_inference/holosoma_inference/models/**/*.onnx
-!src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/*.onnx
-
-# Generated trajectory datasets (tools/regenerate_trajectories.sh), ~7 GB each
 /data/
-
+.DS_Store
+*.egg-info
+*.egg-info/
+eval_logs
 # Experiment outputs
+# Generated trajectory datasets (tools/regenerate_trajectories.sh), ~7 GB each
+holosoma_config.yaml
+.idea/
+# IDE / OS files
+.ipynb_checkpoints/
+# Isaac Sim converted robot assets
+*.log
+# Log files
 logs
 logs_eval
-eval_logs
+MUJOCO_LOG.TXT
+# MuJoCo writes this render log to the working dir on headless runs
+*.onnx
+__pycache__
+*.py[cod]
 sim2sim_runs
-wandb
-holosoma_config.yaml
-wandb-metadata.json
-
-# Isaac Sim converted robot assets
-src/holosoma/holosoma/data/robots/converted/
-src/holosoma/holosoma/data/robots/converted_rank*/
+/src/*/build/
 src/holosoma/holosoma/data/robots/*/converted/
+src/holosoma/holosoma/data/robots/converted/
 src/holosoma/holosoma/data/robots/*/converted_rank*/
-
-# IDE / OS files
-.idea/
-.ipynb_checkpoints/
-.vscode
-.DS_Store
+src/holosoma/holosoma/data/robots/converted_rank*/
+!src/holosoma_inference/holosoma_inference/models/**/*.onnx
+!src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/*.onnx
 Thumbs.db
-
-# Virtual environments
+# Trained models. holosoma_inference's bundled example models are tracked.
 .venv/
+# Virtual environments
+.vscode
+wandb
+wandb-metadata.json

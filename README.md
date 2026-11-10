@@ -182,13 +182,14 @@ in the policy terminal press `]` to start the policy.
 | `z` `c` | raise / lower the base height command |
 
 The bundled motions are a smooth arm-tracking reference, a step reference, a
-standing hold and a figure-eight (below); `motions/generate_arm_motion.py`
+standing hold and an infinity shape (below); `motions/generate_arm_motion.py`
 makes new ones.
 
-### Demo: figure-eight hand tracking
+### Demo: infinity-shape hand tracking
 
-Both hands trace a figure-eight in front of the torso (24 cm wide, 12 cm tall,
-three 6 s loops) while their orientation sweeps along with it (roll, pitch and
+Both hands trace an infinity shape (a Gerono lemniscate) in front of the torso,
+24 cm wide and 12 cm tall, three 6 s loops, while their orientation sweeps
+along with it (roll, pitch and
 yaw, up to 25° by default; `--rot-amp-deg 0` for position only). The motion is
 bundled as `motions/arm_tracking_infinity_ground_heading.npz`; regenerate or
 vary it with:
