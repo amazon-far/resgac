@@ -110,12 +110,14 @@ class LocomotionMixin:
     # ====================================================================
 
     def _post_tick_hook(self):
-        """Advance phase clock and log velocity commands every 2 ticks."""
+        """Advance the phase clock; print the velocity command when it changes."""
         super()._post_tick_hook()
         self._update_phase()
-        self._loco_tick_count = getattr(self, "_loco_tick_count", 0) + 1
-        if self._loco_tick_count % 2 == 0:
-            lin_x = self.lin_vel_command[0, 0]
-            lin_y = self.lin_vel_command[0, 1]
-            ang_z = self.ang_vel_command[0, 0]
-            print(f"[cmd] lin_vel=({lin_x:+.3f}, {lin_y:+.3f}) ang_vel={ang_z:+.3f}")
+        cmd = (
+            round(float(self.lin_vel_command[0, 0]), 3),
+            round(float(self.lin_vel_command[0, 1]), 3),
+            round(float(self.ang_vel_command[0, 0]), 3),
+        )
+        if cmd != getattr(self, "_last_printed_cmd", None):
+            self._last_printed_cmd = cmd
+            print(f"[cmd] lin_vel=({cmd[0]:+.3f}, {cmd[1]:+.3f}) ang_vel={cmd[2]:+.3f}")

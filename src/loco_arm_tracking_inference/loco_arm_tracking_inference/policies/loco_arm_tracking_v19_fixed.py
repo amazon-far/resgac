@@ -47,20 +47,15 @@ class LocoArmTrackingV19FixedPolicy(RawActionHistoryMixin, LocoArmTrackingPostur
     """v19 posture loco-arm tracking with the raw action history (v19_fixed)."""
 
     _policy_label = "v19_fixed loco arm tracking (raw action history)"
+    _ACTOR_TERMS = V19_FIXED_ACTOR_TERMS
 
     def _pre_super_init(self, config: InferenceConfig):
         super()._pre_super_init(config)
         self._init_raw_action_history()
 
     def _setup_policy_extra(self, meta: dict):
-        super()._setup_policy_extra(meta)  # v19's 204-D check
+        super()._setup_policy_extra(meta)  # 204-D and actor-term checks (v19_fixed's terms)
         experiment = json.loads(meta.get("experiment_config", "{}"))
-        terms = sorted(experiment.get("observation", {}).get("groups", {}).get("actor_obs", {}).get("terms", {}))
-        if tuple(terms) != V19_FIXED_ACTOR_TERMS:
-            raise ValueError(
-                f"{self._policy_label}: the ONNX model's actor terms are {terms}, not v19_fixed's. "
-                "Use the preset that matches the model."
-            )
         controller_kwargs = (
             experiment.get("action", {}).get("terms", {}).get("loco_arm_residual", {})
             .get("params", {}).get("controller_kwargs", {})

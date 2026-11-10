@@ -14,6 +14,8 @@ The posture commands are held upright, the training default.
 Policy type: ``loco_arm_tracking_posture``
 """
 
+import json
+
 import numpy as np
 
 from holosoma_inference.config.config_types.inference import InferenceConfig
@@ -27,11 +29,27 @@ _PELVIS_GRAVITY_OFFSET = 164
 _V16_OBS_DIM = 198
 V19_OBS_DIM = 204
 
+# The training observation terms of the actor, sorted (as they are concatenated).
+V19_ACTOR_TERMS = (
+    "arm_command", "base_ang_vel", "base_height_command", "command_ang_vel", "command_lin_vel",
+    "controller_arm_joint_command", "cos_phase", "dof_pos_relative", "dof_vel", "ee_body_twist",
+    "ee_error_pose", "ee_error_pose_tanh", "last_action", "pelvis_gravity_command",
+    "prev_prev_action", "projected_gravity", "sin_phase", "torso_gravity_command",
+)
+
+
+def actor_terms(meta: dict) -> list[str]:
+    """Sorted actor observation term names from the ONNX metadata's training config."""
+    experiment = json.loads(meta.get("experiment_config", "{}"))
+    return sorted(experiment.get("observation", {}).get("groups", {}).get("actor_obs", {}).get("terms", {}))
+
 
 class LocoArmTrackingPostureACCHeightPolicy(PostureCommandMixin, LocoArmTrackingACCHeightPolicy):
     """v16 ACC+height loco-arm tracking plus the v19 trunk posture commands."""
 
     _policy_label = "ACC+Height+Posture loco arm tracking (v19)"
+    # Same 204-D size for v19 and v19_fixed, so the term names tell them apart.
+    _ACTOR_TERMS = V19_ACTOR_TERMS
 
     def _pre_super_init(self, config: InferenceConfig):
         super()._pre_super_init(config)
@@ -44,6 +62,12 @@ class LocoArmTrackingPostureACCHeightPolicy(PostureCommandMixin, LocoArmTracking
             raise ValueError(
                 f"{self._policy_label} expects a {V19_OBS_DIM}-D actor_obs, but the ONNX model takes "
                 f"{obs_dim}. Use the preset that matches the model."
+            )
+        terms = actor_terms(meta)
+        if tuple(terms) != self._ACTOR_TERMS:
+            raise ValueError(
+                f"{self._policy_label}: the ONNX model's actor terms are {terms}, not the ones this "
+                f"policy feeds ({list(self._ACTOR_TERMS)}). Use the preset that matches the model."
             )
 
     def _build_observation(self, robot_state_data, base_arm_actions):

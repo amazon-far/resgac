@@ -688,7 +688,9 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
     # ====================================================================
 
     def _record_eef_extras(self, ref_left, ref_right):
-        """Record eval-logger extras for EEF commands."""
+        """Record eval-logger extras for EEF commands (no-op without an eval logger)."""
+        if not self.eval_logger:
+            return
         extras = {
             "left_eef_command_pos": ref_left[:3, 3],
             "left_eef_command_rot": ref_left[:3, :3].flatten(),
@@ -719,17 +721,13 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
         controller_cmd = getattr(self, "last_controller_arm_cmd", None)
         if controller_cmd is not None:
             extras["controller_arm_joint_command"] = controller_cmd.copy()
-        # Motor torque from SDK (tau_est)
-        if hasattr(self.interface, "get_torques"):
+        # Motor torque (tau_est), if the SDK interface provides it.
+        get_torques = getattr(self.interface, "get_torques", None)
+        if get_torques is not None:
             try:
-                tau = self.interface.get_torques()
-                extras["joint_torque"] = tau
+                extras["joint_torque"] = get_torques()
             except Exception as e:
-                print(f"[torque] get_torques() failed: {e}")
-        else:
-            print(
-                f"[torque] interface has no get_torques method. type={type(self.interface).__name__}, file={type(self.interface).__module__}"
-            )
+                logger.debug(f"get_torques() failed: {e}")
 
         # Compute actual EEF poses in the reference frame (not pelvis frame)
         # so that logged FK data is directly comparable to logged commands.
@@ -748,8 +746,7 @@ class BaseArmTrackingPolicy(_ObsMixin, _FramesMixin, WholeBodyTrackingPolicy):
                 extras[f"ref_{key_prefix}_pos"] = (R_WR.T @ (p_WE - p_WR)).copy()
                 extras[f"ref_{key_prefix}_rot"] = (R_WR.T @ R_WE).flatten()
 
-        if self.eval_logger:
-            self.eval_logger.record(extras=extras)
+        self.eval_logger.record(extras=extras)
 
     # ====================================================================
     # Policy slots (several --task.model-path values, switched with keys 1-9)
