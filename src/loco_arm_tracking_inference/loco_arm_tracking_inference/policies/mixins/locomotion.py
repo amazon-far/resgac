@@ -54,12 +54,12 @@ class LocomotionMixin:
     # ====================================================================
 
     def handle_keyboard_button(self, keycode):
-        """Handle W/A/S/D/Q/E/Z velocity commands and M for motion clip."""
+        """Handle W/A/S/D/Q/E velocity commands, X to zero them, M for motion clip."""
         if keycode in ("w", "a", "s", "d"):
             self._handle_velocity_control(keycode)
         elif keycode in ("q", "e"):
             self._handle_angular_velocity_control(keycode)
-        elif keycode == "z":
+        elif keycode == "x":
             self._handle_zero_velocity()
         elif keycode == "m":
             self._handle_start_motion_clip()
@@ -103,7 +103,7 @@ class LocomotionMixin:
         ang_vel_z = self.ang_vel_command[0, 0]
         print(f"Linear velocity: x={lin_vel_x:+.2f} m/s, y={lin_vel_y:+.2f} m/s")
         print(f"Angular velocity: {ang_vel_z:+.2f} rad/s")
-        print("💡 Keys: W/A/S/D (lin) | Q/E (ang) | Z (zero) | M (motion clip)")
+        print("💡 Keys: W/A/S/D (lin) | Q/E (ang) | X (zero) | M (motion clip)")
 
     # ====================================================================
     # Inference template hook

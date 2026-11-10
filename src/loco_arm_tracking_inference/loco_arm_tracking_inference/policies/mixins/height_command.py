@@ -44,6 +44,13 @@ class HeightCommandMixin:
         else:
             super().handle_keyboard_button(keycode)
 
+    def _print_control_status(self):
+        super()._print_control_status()
+        print(
+            f"Base height: {self._target_base_height:.3f} m "
+            f"[{self.HEIGHT_MIN:.2f}, {self.HEIGHT_MAX:.2f}]   💡 Z/C (raise/lower)"
+        )
+
     def _log_height_command(self):
         self.logger.info(
             colored(

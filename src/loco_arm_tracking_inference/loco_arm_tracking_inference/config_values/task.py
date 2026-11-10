@@ -164,6 +164,9 @@ loco_arm_tracking_acc_height_ground_heading_angj = LocoArmTrackingTaskConfig(
     ref_motion_path="",
     reference_frame="ground_heading",
     use_angular_base_jacobian=True,
+    # Seconds per gait cycle. Training samples it from [0.6, 1.5] s around a
+    # nominal 1.0; 0.8 is the cadence these policies are deployed with.
+    gait_period=0.8,
 )
 
 # v19: 204-D, trained with the angj GAC controller; kept for reference.
