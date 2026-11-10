@@ -55,16 +55,16 @@ mean end-effector position error, left / right hand:
 | `arm_step_v1` (step targets) | 9.8 / 11.1 mm | 9.7 / 10.6 mm |
 | `walk_v1` (walking, arms held) | 3.3 / 3.4 mm | 2.2 / 2.2 mm |
 
-Step-response steady-state error in `arm_step_v1` (25 target steps per hand):
-the mean error over the last 0.5 s before the next step, given as the median
-over the steps, with the worst step in parentheses.
+Step-response steady-state error in `arm_step_v1`, averaged over the 25 target
+steps per hand (per step: the mean error over the last 0.5 s before the next
+step):
 
 | Hand | Error | v19 | v19_fixed |
 |---|---|---|---|
-| Left | position | 2.6 mm (19.2) | 2.6 mm (22.3) |
-| Left | rotation | 0.9° (3.2) | 0.6° (2.9) |
-| Right | position | 3.0 mm (7.9) | 3.0 mm (4.7) |
-| Right | rotation | 0.7° (1.7) | 0.6° (1.5) |
+| Left | position | 3.4 mm | 3.4 mm |
+| Left | rotation | 1.1° | 0.9° |
+| Right | position | 2.9 mm | 2.6 mm |
+| Right | rotation | 0.7° | 0.7° |
 
 ## Installation
 
