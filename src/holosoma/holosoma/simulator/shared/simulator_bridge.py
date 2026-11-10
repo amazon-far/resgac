@@ -55,7 +55,7 @@ class SimulatorBridge:
         # Initialize clock publisher for WBT motion synchronization
         self.clock_pub: ClockPub = ClockPub()
 
-        # Ground-truth pelvis pose for sim-to-sim localization (stand-in for OptiTrack)
+        # Ground-truth pelvis pose for sim-to-sim localization
         self.state_pub: SimStatePub = SimStatePub(port=bridge_config.state_port)
         self._state_pub_period = 1.0 / bridge_config.state_rate_hz if bridge_config.state_rate_hz > 0 else None
         self._last_state_pub_time: float | None = None
