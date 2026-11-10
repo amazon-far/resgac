@@ -55,6 +55,17 @@ mean end-effector position error, left / right hand:
 | `arm_step_v1` (step targets) | 9.8 / 11.1 mm | 9.7 / 10.6 mm |
 | `walk_v1` (walking, arms held) | 3.3 / 3.4 mm | 2.2 / 2.2 mm |
 
+Step-response steady-state error in `arm_step_v1` (25 target steps per hand):
+the mean error over the last 0.5 s before the next step, given as the median
+over the steps, with the worst step in parentheses.
+
+| Hand | Error | v19 | v19_fixed |
+|---|---|---|---|
+| Left | position | 2.6 mm (19.2) | 2.6 mm (22.3) |
+| Left | rotation | 0.9° (3.2) | 0.6° (2.9) |
+| Right | position | 3.0 mm (7.9) | 3.0 mm (4.7) |
+| Right | rotation | 0.7° (1.7) | 0.6° (1.5) |
+
 ## Installation
 
 Linux with an NVIDIA GPU for training; MuJoCo and inference also run on CPU.
@@ -151,8 +162,37 @@ in the policy terminal press `]` to start the policy.
 | `q` `e` | yaw rate command |
 | `z` `c` | raise / lower the base height command |
 
-The bundled motions are a smooth arm-tracking reference, a step reference and a
-standing hold; `motions/generate_arm_motion.py` makes new ones.
+The bundled motions are a smooth arm-tracking reference, a step reference, a
+standing hold and a figure-eight (below); `motions/generate_arm_motion.py`
+makes new ones.
+
+### Demo: figure-eight hand tracking
+
+Both hands trace a figure-eight in front of the torso (24 cm wide, 12 cm tall,
+three 6 s loops) while their orientation sweeps along with it (roll, pitch and
+yaw, up to 25° by default; `--rot-amp-deg 0` for position only). The motion is
+bundled as `motions/arm_tracking_infinity_ground_heading.npz`; regenerate or
+vary it with:
+
+```bash
+cd src/loco_arm_tracking_inference/loco_arm_tracking_inference/motions
+python generate_arm_motion.py --mode infinity --num-loops 3 \
+    --output arm_tracking_infinity_ground_heading.npz    # --width, --height, --frames-per-loop, --rot-amp-deg
+```
+
+Run it automatically (video and report in `sim2sim_runs/`):
+
+```bash
+P=src/loco_arm_tracking_inference/loco_arm_tracking_inference
+python sim2sim/run.py arm_track_v1 --model $P/models/g1_loco_arm_tracking_v19_fixed.onnx \
+    --motion $P/motions/arm_tracking_infinity_ground_heading.npz
+```
+
+or by hand with the two-terminal commands above, passing it as
+`--task.ref-motion-path` and pressing `m` once the policy is running; while
+it plays, `w` `a` `s` `d` `q` `e` drive the walking. With v19_fixed in
+sim-to-sim the mean end-effector error over the motion is 6.0 / 6.1 mm in
+position and 2.6° / 2.5° in rotation (left / right hand).
 
 ## 4. Real robot
 
