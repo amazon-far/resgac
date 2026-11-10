@@ -188,10 +188,11 @@ after an intended change.
 ## Citation
 
 ```bibtex
-@article{TODO,
-  title   = {TODO},
-  author  = {TODO},
-  journal = {TODO},
+@article{seo2026precise,
+  title   = {Precise SE(3) End-Effector Tracking in Whole-Body Humanoid Control},
+  author  = {Seo, Joohwan and Guo, Xiaofeng and Cao, Jinkun and Horowitz, Roberto
+             and Duan, Rocky and Shi, Guanya and Sreenath, Koushil},
+  journal = {arXiv preprint arXiv:2610.09479},
   year    = {2026}
 }
 ```
