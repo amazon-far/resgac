@@ -99,6 +99,16 @@ bash scripts/setup_inference.sh   # hsinference: holosoma_inference + loco_arm_t
 
 Activate one with `source scripts/source_<isaacsim|mujoco|inference>_setup.sh`.
 
+The inference packages are installed in editable mode, so if you already have
+an `hsinference` env for another checkout of holosoma_inference, install this
+one under a different name instead of overwriting it:
+
+```bash
+CONDA_ENV_NAME=hsrelease bash scripts/setup_inference.sh
+CONDA_ENV_NAME=hsrelease source scripts/source_inference_setup.sh
+SIM2SIM_INFERENCE_ENV=hsrelease python sim2sim/run.py ...   # for the sim-to-sim harness
+```
+
 ## 1. Generate the arm trajectories
 
 The curriculum samples hand targets from three precomputed datasets (~7.2 GB
