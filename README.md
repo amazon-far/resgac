@@ -23,48 +23,67 @@ This repository accompanies the paper below and is built on
 
 ## Policies
 
-Two recipes are provided. Both use the same 204-D actor observation, network
-and curriculum, and neither uses gravity compensation.
+The released policy is **`v19_fixed`**, trained by the recipe of the same name
+and served by the inference preset
+`g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj`. It uses a 204-D
+actor observation and no gravity compensation.
 
-| Recipe | Inference preset | Notes |
-|---|---|---|
-| `v19_fixed` (recommended) | `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | the action history is the raw previous two actions, a<sub>t-1</sub> and a<sub>t-2</sub> |
-| `v19` | `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | the paper's observation layout. Its history slots hold the scaled a<sub>t-1</sub> and the raw a<sub>t-3</sub>; deployment feeds a<sub>t-2</sub> in the second slot, as for the paper's robot runs |
+`v19_fixed` is `v19` with two training bugs fixed:
 
-Both recipes train with paired symmetry updates: every actor update holds the
-original samples together with their mirrors. The paper's v19 alternated one
-all-original and one all-mirrored actor update per iteration, so a v19 trained
-from this repository matches the paper's configuration but not its exact
-updates.
+* the observed action history is the raw previous two actions, a<sub>t-1</sub>
+  and a<sub>t-2</sub>. `v19` instead observed the scaled a<sub>t-1</sub> next to
+  the raw a<sub>t-3</sub>, and its deployment fed a<sub>t-2</sub> into that
+  second slot, so training and deployment disagreed;
+* every actor update holds the original samples together with their mirrors,
+  where `v19` alternated one all-original and one all-mirrored update.
+
+The `v19` recipe and a `v19` model are kept for reference; use `v19_fixed`.
+
+### Relation to the paper
+
+The paper's experiments use an earlier version of this method, **v16**, whose
+training configuration is not part of this release. `v19_fixed` is the same
+approach after three further changes:
+
+* **commanded trunk posture** (`v19`): the actor receives the commanded pelvis
+  and torso gravity direction and is rewarded for following it, which widens
+  the observation from v16's 198-D to 204-D and lets the trunk be pitched on
+  command instead of being held upright;
+* **velocity-tracking tolerance** (`v18`): the teleoperation phase keeps the
+  linear-velocity reward tolerance annealed by the preceding phase rather than
+  resetting it;
+* **the two bug fixes above** (`v19_fixed`).
+
+Numbers reported here therefore come from `v19_fixed` and are not the paper's.
 
 ### Pretrained models
 
-In `src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/`:
+In `src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/`,
+both trained with this repository's recipes at seed 87:
 
 | File | Preset | Model |
 |---|---|---|
-| `g1_loco_arm_tracking_v19_fixed.onnx` | `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | trained with this repository's `v19_fixed` recipe (seed 87, 200,453 iterations) |
-| `g1_loco_arm_tracking_v19.onnx` | `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | the paper's policy (seed 87, 202,164 iterations), trained before the paired symmetry updates |
+| `g1_loco_arm_tracking_v19_fixed.onnx` | `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | the released policy, 200,453 iterations |
+| `g1_loco_arm_tracking_v19.onnx` | `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | `v19`, for reference, 202,164 iterations |
 
-Sim-to-sim baseline with this repository's harness (`sim2sim/run.py baseline`),
-mean end-effector position error, left / right hand:
+`v19_fixed` in sim-to-sim with this repository's harness
+(`sim2sim/run.py baseline`), mean end-effector position error, left / right
+hand:
 
-| Scenario | v19 | v19_fixed |
-|---|---|---|
-| `arm_track_v1` (smooth arm tracking) | 13.8 / 11.3 mm | 13.9 / 11.2 mm |
-| `arm_step_v1` (step targets) | 9.8 / 11.1 mm | 9.7 / 10.6 mm |
-| `walk_v1` (walking, arms held) | 3.3 / 3.4 mm | 2.2 / 2.2 mm |
+| Scenario | Error |
+|---|---|
+| `arm_track_v1` (smooth arm tracking) | 13.9 / 11.2 mm |
+| `arm_step_v1` (step targets) | 9.7 / 10.6 mm |
+| `walk_v1` (walking, arms held) | 2.2 / 2.2 mm |
 
 Step-response steady-state error in `arm_step_v1`, averaged over the 25 target
 steps per hand (per step: the mean error over the last 0.5 s before the next
 step):
 
-| Hand | Error | v19 | v19_fixed |
-|---|---|---|---|
-| Left | position | 3.4 mm | 3.4 mm |
-| Left | rotation | 1.1° | 0.9° |
-| Right | position | 2.9 mm | 2.6 mm |
-| Right | rotation | 0.7° | 0.7° |
+| Hand | Position | Rotation |
+|---|---|---|
+| Left | 3.4 mm | 0.9° |
+| Right | 2.6 mm | 0.7° |
 
 ## Installation
 

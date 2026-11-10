@@ -56,7 +56,7 @@ _g1_29dof_loco_arm_tracking_robot = replace(
 )
 # fmt: on
 
-# v19: the paper's policy.
+# v19: kept for reference.
 g1_29dof_loco_arm_tracking_v19_ground_heading_angj = InferenceConfig(
     robot=_g1_29dof_loco_arm_tracking_robot,
     observation=observation.loco_arm_tracking_posture,

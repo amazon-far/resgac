@@ -4,10 +4,11 @@ holosoma's own locomotion and whole-body-tracking experiments, plus the two G1
 loco-arm tracking experiments of this release (GAC + RL residual, FastSAC,
 symmetry):
 
-* ``g1_loco_arm_tracking_posture_fast_sac_sym`` -- v19, the paper's policy:
-  locomotion + EE tracking + commanded trunk posture.
-* ``g1_loco_arm_tracking_posture_rawhist_fast_sac_sym`` -- v19_fixed, v19 with
-  the raw a_{T-1} / a_{T-2} action history (recommended).
+* ``g1_loco_arm_tracking_posture_rawhist_fast_sac_sym`` -- v19_fixed, the
+  released policy: locomotion + EE tracking + commanded trunk posture, with
+  the raw a_{T-1} / a_{T-2} action history.
+* ``g1_loco_arm_tracking_posture_fast_sac_sym`` -- v19, the same without that
+  history fix, kept for reference.
 
 Train them through the recipes (``python -m holosoma.train_recipe v19_fixed``),
 which add the curriculum phases on top of these configs.
@@ -42,7 +43,7 @@ DEFAULTS = {
     "g1_29dof_wbt_w_object": g1_29dof_wbt_w_object,
     "g1_29dof_wbt_fast_sac": g1_29dof_wbt_fast_sac,
     "g1_29dof_wbt_fast_sac_w_object": g1_29dof_wbt_fast_sac_w_object,
-    # v19: the paper's policy.
+    # v19: kept for reference; v19_fixed below is the released policy.
     "g1_loco_arm_tracking_posture_fast_sac_sym": g1_loco_arm_tracking_posture_fast_sac_sym,
     # v19_fixed: v19 with the raw a_{T-1}/a_{T-2} history.
     "g1_loco_arm_tracking_posture_rawhist_fast_sac_sym": g1_loco_arm_tracking_posture_rawhist_fast_sac_sym,

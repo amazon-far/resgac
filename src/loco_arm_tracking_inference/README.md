@@ -18,8 +18,8 @@ python -m loco_arm_tracking_inference.run_policy inference:<preset> \
 
 | Preset | Policy class | Model |
 |---|---|---|
-| `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | `LocoArmTrackingV19FixedPolicy` | `v19_fixed` (recommended) |
-| `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | `LocoArmTrackingPostureACCHeightPolicy` | `v19` |
+| `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | `LocoArmTrackingV19FixedPolicy` | `v19_fixed`, the released policy |
+| `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | `LocoArmTrackingPostureACCHeightPolicy` | `v19`, kept for reference |
 
 Both use the G1 PD gains the policies were trained with, hand targets in the
 `ground_heading` frame (yaw-only, z from the ground) and the GAC controller with

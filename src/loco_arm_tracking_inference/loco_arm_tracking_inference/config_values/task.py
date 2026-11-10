@@ -166,7 +166,7 @@ loco_arm_tracking_acc_height_ground_heading_angj = LocoArmTrackingTaskConfig(
     use_angular_base_jacobian=True,
 )
 
-# v19: the paper's policy, 204-D, trained with the angj GAC controller.
+# v19: 204-D, trained with the angj GAC controller; kept for reference.
 loco_arm_tracking_posture_ground_heading_angj = replace(
     loco_arm_tracking_acc_height_ground_heading_angj, policy_type="loco_arm_tracking_posture"
 )

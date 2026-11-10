@@ -4,10 +4,11 @@
 reads as its parent plus the lines that differ, which is the whole point: to
 see what v19 changed, read v19.
 
-Two recipes are runnable: ``v19`` (the paper's policy) and ``v19_fixed`` (v19
-with the raw action history, recommended). v16 and v18 are the steps v19 is
-built from and are kept so the lineage reads top to bottom; their own
-experiments are not part of this release.
+Two recipes are runnable: ``v19_fixed`` (the released policy) and ``v19``
+(kept for reference). v16 -- the version the paper's experiments use -- and
+v18 are the steps v19 is built from and are kept so the lineage reads top to
+bottom; their own experiments are not part of this release, so they cannot be
+trained from here.
 
 Run one with::
 
@@ -288,7 +289,7 @@ _POSTURE_RAWHIST = "g1-loco-arm-tracking-posture-rawhist-fast-sac-sym"
 def v19_fixed() -> Recipe:
     """v19 with its two training bugs fixed, for the public release.
 
-    No gravity compensation (the paper's v19 had none). Same curriculum; only
+    No gravity compensation (v19 had none either). Same curriculum; only
     the experiment changes (see
     ``config_values/loco_arm_tracking/g1/raw_history_experiment.py``):
       * the action history is the raw a_{T-1} / a_{T-2} pair, matched in units
@@ -296,8 +297,8 @@ def v19_fixed() -> Recipe:
         its deployment fed a_{T-2});
       * every actor update now holds originals and their mirrors. That fix is
         in the agent (fast_sac_agent.py), not in this recipe, so the v19
-        recipe gets it too: the paper's v19 trained with one all-original and
-        one all-mirrored actor update per iteration.
+        recipe gets it too: v19 itself trained with one all-original and one
+        all-mirrored actor update per iteration.
     """
     return v19().with_exp(_POSTURE_RAWHIST)
 
