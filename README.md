@@ -191,17 +191,17 @@ in the policy terminal press `]` to start the policy.
 | `q` `e` | yaw rate command |
 | `x` | zero the velocity command |
 | `z` `c` | raise / lower the base height command (0.57-0.78 m) |
-| `t` `y` | pitch the trunk forward / back (pelvis, 0-15°) |
+| `t` `y` | pitch the pelvis forward / back (0-15°) |
 | `u` `j` | bend the waist forward / back (0-10° on top of the pelvis) |
 | `p` | return the trunk to upright |
 
-The trunk lean is the posture command the policy trains on: the commanded
+The trunk pitch is the posture command the policy trains on: the commanded
 pelvis and torso gravity direction, where the torso angle is the pelvis pitch
 plus the waist bend. It slews at the training rate of 30°/s and resets to
-upright whenever the policy starts or stops. Training leans only while
-standing (walking episodes command at most 5° of each), so expect large angles
-to walk poorly. The policy prints the current height and lean in its control
-status block.
+upright whenever the policy starts or stops. Training pitches the trunk only
+while standing (walking episodes command at most 5° of each), so expect large
+angles to walk poorly. The policy prints the current height and trunk pitch in
+its control status block.
 
 The gait period defaults to 0.8 s per cycle (training sampled 0.6-1.5 s);
 change it with `--task.gait-period`.

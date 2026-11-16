@@ -7,7 +7,7 @@ direction each pitch implies, in that body's frame:
     gravity_command(theta) = (sin(theta), 0, -cos(theta))
 
 Upright (theta = 0) is (0, 0, -1), the training default and the value here
-until a lean is commanded. The torso pitch is absolute and equals pelvis +
+until a pitch is commanded. The torso pitch is absolute and equals pelvis +
 waist, as in training (which samples the waist bend on top of the pelvis
 pitch, so the torso never ends up behind the pelvis).
 
@@ -17,9 +17,9 @@ clamped to the ranges the policy trained on (standing: pelvis 0-15 deg, waist
 0-10 deg on top of it) and slew toward the keyed target at the training rate
 of 30 deg/s instead of jumping.
 
-Leaning is trained for standing; while walking, training commands only a short
-lean (pelvis and waist 0-5 deg each), so large angles are unlikely to be
-walkable.
+Pitching the trunk is trained for standing; while walking, training commands
+only a small pitch (pelvis and waist 0-5 deg each), so large angles are
+unlikely to be walkable.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ class PostureCommandMixin:
             super().handle_keyboard_button(keycode)
 
     def _step_posture(self, pelvis: float = 0.0, waist: float = 0.0):
-        """Move the keyed target, clamped to the trained forward-lean ranges."""
+        """Move the keyed target, clamped to the trained forward-pitch ranges."""
         self._pelvis_pitch_target_deg = float(
             np.clip(self._pelvis_pitch_target_deg + pelvis, 0.0, self.PELVIS_PITCH_MAX_DEG)
         )
@@ -95,7 +95,7 @@ class PostureCommandMixin:
     def _print_control_status(self):
         super()._print_control_status()
         print(
-            f"Trunk lean: pelvis {self._pelvis_pitch_target_deg:+.1f} deg "
+            f"Trunk pitch: pelvis {self._pelvis_pitch_target_deg:+.1f} deg "
             f"[0, {self.PELVIS_PITCH_MAX_DEG:.0f}], waist {self._waist_pitch_target_deg:+.1f} deg "
             f"[0, {self.WAIST_PITCH_MAX_DEG:.0f}]   💡 T/Y (pelvis), U/J (waist), P (upright)"
         )
