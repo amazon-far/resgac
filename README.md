@@ -14,12 +14,16 @@ This repository accompanies the paper below and is built on
 
 `src/holosoma` is vendored from holosoma at commit `8b789d996` (2026-02-12):
 of that commit's 391 files under `src/holosoma`, 92 were dropped as
-unnecessary here and 31 of the remaining 299 were modified, with 57 files
+unnecessary here and 31 of the remaining 299 were modified, with 50 files
 added. `src/holosoma_inference` is vendored from `e98ee5e3d` (2026-03-27) and
 is unmodified apart from `docker/build.sh`, which is taken from a later
 upstream commit. `src/loco_arm_tracking_inference` is new code written for
 this release. Diffing those two commits against this tree is the complete
 record of what changed.
+
+The modifications to holosoma itself are also recorded as
+[amazon-far/holosoma#319](https://github.com/amazon-far/holosoma/pull/319),
+which shows them as a diff against `8b789d996` (not intended for merge).
 
 ## Contents
 
