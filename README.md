@@ -1,14 +1,15 @@
-# G1 Loco-Arm Tracking
+# Precise SE(3) End-Effector Tracking in Whole-Body Humanoid Control
 
-Training and deployment code for whole-body loco-manipulation on the Unitree G1
-(29 DoF): the robot walks on velocity commands while both hands track 6-D
-end-effector targets and the trunk follows a commanded posture. The arms run a
-task-space controller (GAC) and an RL policy adds residual actions for the
-whole body. Policies are trained with FastSAC in IsaacSim and deployed through
-the same inference code in MuJoCo (sim-to-sim) and on the robot.
+Training and deployment code for **ResGAC** (Residual Geometric Admittance
+Control), the method in the paper [below](#citation): whole-body
+loco-manipulation on the Unitree G1 (29 DoF), where the robot walks on velocity
+commands while both hands track 6-D end-effector targets and the trunk follows
+a commanded posture. The arms run a geometric admittance controller (GAC) and
+an RL policy adds residual actions for the whole body. Policies are trained
+with FastSAC in IsaacSim and deployed through the same inference code in MuJoCo
+(sim-to-sim) and on the robot.
 
-This repository accompanies the paper below and is built on
-[holosoma](https://github.com/amazon-far/holosoma).
+Built on [holosoma](https://github.com/amazon-far/holosoma).
 
 ### Provenance
 
