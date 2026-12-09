@@ -82,6 +82,10 @@ both trained with this repository's recipes at seed 87:
 | `g1_loco_arm_tracking_v19_fixed.onnx` | `g1-29dof-loco-arm-tracking-v19-fixed-ground-heading-angj` | the released policy, 200,453 iterations |
 | `g1_loco_arm_tracking_v19.onnx` | `g1-29dof-loco-arm-tracking-v19-ground-heading-angj` | `v19`, for reference, 202,164 iterations |
 
+The training checkpoints these were exported from are in `checkpoints/`. The
+trained policies — both the `.onnx` and the `.pt` files — are licensed
+CC BY-NC 4.0 rather than Apache-2.0; see [License](#license).
+
 `v19_fixed` in sim-to-sim with this repository's harness
 (`sim2sim/run.py baseline`), mean end-effector position error, left / right
 hand:
@@ -300,6 +304,16 @@ after an intended change.
 
 ## License
 
-Apache-2.0; see [LICENSE](LICENSE). holosoma and the third-party components it
-includes keep their notices in [NOTICE](NOTICE) and
-[THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+This repository is licensed in two parts.
+
+| Files | License |
+|---|---|
+| everything except the trained policies | Apache-2.0 — [LICENSE](LICENSE) |
+| `checkpoints/*.pt` and `src/loco_arm_tracking_inference/loco_arm_tracking_inference/models/*.onnx` | CC BY-NC 4.0 — [MODEL_LICENSE](MODEL_LICENSE) |
+
+The trained policies are released for non-commercial use, solely to support
+reproducing the methods and findings of the paper above. The code carries no
+such restriction.
+
+holosoma and the third-party components it includes keep their notices in
+[NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
